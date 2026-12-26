@@ -19,9 +19,12 @@ int main(void){
  }
  assert(languageFor(0x0c04)==LANG_TW_UI&&languageFor(0x1004)==LANG_CN_UI);
  assert(languageFor(0x0410)==LANG_EN_UI);
- U64 id=0;
- assert(parseRun("{\"workflow_runs\":[{\"id\":52017339897,\"run_number\": 123}]}",&id)==123&&id==52017339897ULL);
- assert(!parseRun("{\"workflow_runs\":[]}",&id)&&!parseRun("bad",&id));
+ FILE *fp=fopen("AppleMusicTray-Portable.exe","rb");assert(fp);
+ BYTE *data=malloc(MAX_UPDATE);DWORD n=fread(data,1,MAX_UPDATE,fp);fclose(fp);
+ assert(verifiedVersion(data,n)==BUILD_NUMBER&&BUILD_NUMBER>0);
+ data[200]^=1;assert(!verifiedVersion(data,n));data[200]^=1;
+ data[n-SIG_SIZE-1]^=1;assert(!verifiedVersion(data,n));data[n-SIG_SIZE-1]^=1;
+ assert(!verifiedVersion(data,n-1));free(data);
  assert(!closeEnabled && !mouseHook);
  setCloseMode(0);assert(!removes);
  setCloseMode(1);setCloseMode(1);assert(closeEnabled && adds==1);

@@ -1,0 +1,2 @@
+支持签名验证、一键更新和可选的启动检查。仅需下载 EXE。
+Signed single-file updates, optional startup checks and rollback on launch failure.

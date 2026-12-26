@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   windows:
+    if: github.ref == 'refs/heads/portable' && github.repository == '863056768/AppleMusicTray'
+    permissions:
+      contents: write
+    concurrency: portable-release
     runs-on: windows-2025
     timeout-minutes: 12
     defaults:
@@ -26,11 +30,25 @@ jobs:
           $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
           ./Build-Portable.ps1
           if ($LASTEXITCODE) {exit 1}
+      - name: Sign single-file release
+        env:
+          KEY: ${{ secrets.TRAY_SIGNING_KEY }}
+        run: |
+          $path = (Resolve-Path AppleMusicTray-Portable.exe).Path
+          $notes = [byte[]]::new(512)
+          $text = [Text.Encoding]::UTF8.GetBytes((Get-Content ReleaseNotes.txt -Raw).Trim())
+          $text.CopyTo($notes,0)
+          $payload = [byte[]]([IO.File]::ReadAllBytes($path) + $notes + [BitConverter]::GetBytes([uint32]$env:GITHUB_RUN_NUMBER))
+          $rsa = [Security.Cryptography.RSA]::Create()
+          $rsa.ImportPkcs8PrivateKey([Convert]::FromBase64String($env:KEY),[ref]$null)
+          $signature = $rsa.SignData($payload,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pss)
+          $rsa.Dispose()
+          [IO.File]::WriteAllBytes($path,[byte[]]($payload + $signature))
           Get-FileHash AppleMusicTray-Portable.exe | Format-List
       - name: Test hook, card visibility, hit targets and embedded resources
         run: |
           $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
-          gcc -Os -DUNICODE -D_UNICODE TestPortable.c -o check.exe -lshcore -lruntimeobject -lole32 -loleaut32 -lgdi32 -lshell32 -ladvapi32 -luser32 -lwinhttp
+          gcc "-DBUILD_NUMBER=$env:GITHUB_RUN_NUMBER" -Os -DUNICODE -D_UNICODE TestPortable.c -o check.exe -lshcore -lruntimeobject -lole32 -loleaut32 -lgdi32 -lshell32 -ladvapi32 -luser32 -lwinhttp -lbcrypt
           if ($LASTEXITCODE) {exit 1}
           ./check.exe
       - uses: actions/upload-artifact@v4
@@ -38,3 +56,12 @@ jobs:
           name: AppleMusicTray-Windows-x64
           path: source/AppleMusicTray-Portable.exe
           if-no-files-found: error
+      - name: Publish verified portable EXE
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $head = gh api "repos/$env:GITHUB_REPOSITORY/commits/portable" --jq .sha
+          if ($LASTEXITCODE) {exit 1}
+          if ($head -ne $env:GITHUB_SHA) {throw 'Branch advanced'}
+          $tag = "portable-$env:GITHUB_RUN_NUMBER"
+          gh release create $tag AppleMusicTray-Portable.exe --target $env:GITHUB_SHA --title "Apple Music Tray #$env:GITHUB_RUN_NUMBER" --notes-file ReleaseNotes.txt --latest

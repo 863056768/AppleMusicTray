@@ -398,6 +398,7 @@ static void menu(void){
  AppendMenuW(m,0x800,0,0);
 #ifdef _WIN32
  WCHAR label[128];swprintf(label,128,TXT(Check),(unsigned)BUILD_NUMBER);
+ AppendMenuW(m,autoCheck?8:0,11,TXT(AutoUpdate));
  AppendMenuW(m,checking?1:0,10,checking?TXT(Busy):label);
  AppendMenuW(m,0x800,0,0);
 #endif
@@ -406,7 +407,8 @@ static void menu(void){
  SetForegroundWindow(host);UINT c=TrackPopupMenu(m,0x102,pt.x,pt.y,0,host,0);DestroyMenu(m);menuOpen=0;PostMessageW(host,0,0,0);
  switch(c){
 #ifdef _WIN32
- case 10:beginCheck();break;
+ case 11:autoCheck=!autoCheck;updateOption(1);break;
+ case 10:beginCheck(0);break;
 #endif
  case 1:restore();break;case 2:hide(find());break;case 3:minimizeEnabled=!minimizeEnabled;break;case 4:setCloseMode(!closeEnabled);closePreference(0);break;case 9:setHoverEnabled(!hoverEnabled);hoverSetting(1);break;case 8:DestroyWindow(host);break;case 5:if(startup(startup(-1)!=1)<0)MessageBoxW(host,TXT(AutoFail),W("Apple Music Tray"),0x30);break;case 6:miniAlwaysTop=!miniAlwaysTop;saveMiniTop();if(miniAlwaysTop)ensureMiniTop();else restoreMiniTop();break;case 7:exitboth();break;}
 }
@@ -416,12 +418,15 @@ static LRESULT CALLBACK wnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  switch(msg){
  case TRAYMSG: if(lp==0x200)hoverMove();else if(lp==0x203){hideHover();toggle();}else if(lp==0x204){menuSuppress=1;hideHover();}else if(lp==0x205||lp==0x7b){hideHover();menu();}return 0;
 #ifdef _WIN32
- case UPDATE_DONE:finishCheck((unsigned)wp,(U64)lp);return 0;
  case WM_SETTINGCHANGE:refreshLanguage();return 0;
 #endif
  case 0x8003:DestroyWindow(host);return 0;
  case HIDEMSG:hide((HWND)wp);return 0;
- case 0x113:if(wp==4){miniTick();return 0;}if(wp==3){fadeTick();return 0;}if(wp==1&&!hoverActive){if(mediaThread&&WaitForSingleObject(mediaThread,0)==0){CloseHandle(mediaThread);mediaThread=0;}if(!mediaThread&&queuedCommand)startHoverRead();}
+ case 0x113:
+#ifdef _WIN32
+ if(wp==1&&updateThread){pollUpdate();if(!IsWindow(w))return 0;}
+#endif
+ if(wp==4){miniTick();return 0;}if(wp==3){fadeTick();return 0;}if(wp==1&&!hoverActive){if(mediaThread&&WaitForSingleObject(mediaThread,0)==0){CloseHandle(mediaThread);mediaThread=0;}if(!mediaThread&&queuedCommand)startHoverRead();}
  if(wp==1&&!miniWait&&!closingWindow)miniTick();
  if(wp==1&&menuSuppress&&!menuOpen){RECT rr;if(!onIcon(&rr))menuSuppress=0;}if(wp==2){hoverTick();return 0;}if(closingWindow){
  if(!IsWindow(closingWindow)||pidof(closingWindow)!=closingPid){closingWindow=0;exitboth();return 0;}
@@ -435,13 +440,17 @@ static LRESULT CALLBACK wnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
 }
 #ifdef _WIN32
 int WINAPI WinMain(HINSTANCE instance,HINSTANCE previous,LPSTR command,int show){
- (void)instance;(void)previous;(void)command;(void)show;
+ (void)instance;(void)previous;detectHandoff(command);(void)show;
 #else
 void WINAPI mainCRTStartup(void){
 #endif
  SetProcessDpiAwarenessContext(P(0xfffffffffffffffcULL));
  HANDLE mutex=CreateMutexW(0,0,W("Local\\AppleMusicTray-v1"));
- if(!mutex||GetLastError()==183){if(mutex)CloseHandle(mutex);ExitProcess(0);}
+ if(!mutex||(GetLastError()==183
+#ifdef _WIN32
+ &&!handoff
+#endif
+ )){if(mutex)CloseHandle(mutex);ExitProcess(0);}
  HINSTANCE h=GetModuleHandleW(0);WNDCLASSEXW wc;MSG msg;
  zero(&wc,sizeof(wc));wc.cbSize=sizeof(wc);wc.lpfnWndProc=wnd;wc.hInstance=h;wc.lpszClassName=W("AppleMusicTrayHelper");
  taskbar=RegisterWindowMessageW(W("TaskbarCreated"));
@@ -451,7 +460,13 @@ void WINAPI mainCRTStartup(void){
  refreshLanguage();hoverSetting(0);loadMiniTop();addtray();if(!trayReady){MessageBoxW(0,TXT(TrayFail),W("Apple Music Tray"),0x10);ExitProcess(3);}
  closePreference(1);
  if(!SetTimer(host,1,350,0)){DestroyWindow(host);ExitProcess(4);}
+#ifdef _WIN32
+ updateOption(0);
+ if(handoff){find();signalReady();}
+ else {launchmusic();if(autoCheck)beginCheck(1);}
+#else
  launchmusic();
+#endif
  while(GetMessageW(&msg,0,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
  CloseHandle(mutex);ExitProcess(0);
 }
