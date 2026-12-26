@@ -121,6 +121,8 @@ static LPCWSTR lastStatus=W("No hide request yet.");
 static void zero(void *p, unsigned n){ unsigned char *q=p; while(n--) *q++=0; }
 static unsigned len(LPCWSTR s){unsigned n=0;while(s[n])n++;return n;}
 static void copy(WCHAR *d,LPCWSTR s,unsigned cap){unsigned i=0;while(i+1<cap&&s[i]){d[i]=s[i];i++;}d[i]=0;}
+#include "I18n.h"
+#include "Updates.h"
 #include "HoverMedia.h"
 #include "HoverCard.h"
 static HWND hoverCard;
@@ -290,7 +292,7 @@ static void launchmusic(void){
  HINSTANCE result=ShellExecuteW(host,W("open"),W("explorer.exe"),
    W("shell:AppsFolder\\AppleInc.AppleMusicWin_nzyj5cx40ttqa!App"),0,1);
  if((U64)result>32){launchPending=45;lastStatus=W("Apple Music launch requested.");}
- else{lastStatus=W("Apple Music launch failed.");MessageBoxW(host,W("Cannot launch Apple Music. Check that the Microsoft Store app is installed."),W("Apple Music Tray"),0x30);}
+ else{lastStatus=W("Apple Music launch failed.");MessageBoxW(host,TXT(Launch),W("Apple Music Tray"),0x30);}
 }
 static void toggle(void){
  HWND w=find();
@@ -302,7 +304,7 @@ static int exitmusic(void){
  HWND w=find(); if(!w){if(!miniValid())EnumWindows(scanMini,0);w=miniValid()?miniWindow:0;} if(!w)return 1;
  if(!isMini(w))restore();
  if(PostMessageW(w,WM_CLOSE_,0,0))return 1;
- MessageBoxW(host,W("Apple Music could not be closed. Please close it manually."),W("Apple Music Tray"),0x30);
+ MessageBoxW(host,TXT(QuitFail),W("Apple Music Tray"),0x30);
  return 0;
 }
 static void exitboth(void){
@@ -339,10 +341,10 @@ static void setCloseMode(int enable){
  pressed=0;
  if(enable && !mouseHook){
   mouseHook=SetWindowsHookExW(14,mouse,GetModuleHandleW(0),0);
-  if(!mouseHook)MessageBoxW(host,W("Cannot enable close interception."),W("Apple Music Tray"),0x30);
+  if(!mouseHook)MessageBoxW(host,TXT(Hook),W("Apple Music Tray"),0x30);
  }else if(!enable && mouseHook){
   if(UnhookWindowsHookEx(mouseHook))mouseHook=0;
-  else MessageBoxW(host,W("Cannot remove mouse hook. Exit the tray helper."),W("Apple Music Tray"),0x30);
+  else MessageBoxW(host,TXT(Unhook),W("Apple Music Tray"),0x30);
  }
  closeEnabled=mouseHook!=0;
 }
@@ -382,34 +384,48 @@ static void addtray(void){
  if(!trayReady&&hidden)restore();
 }
 static void menu(void){
+ refreshLanguage();
  menuOpen=menuSuppress=1;hideHover();HMENU m=CreatePopupMenu();POINT pt;GetCursorPos(&pt);
- AppendMenuW(m,0,1,W("Restore Apple Music"));
- AppendMenuW(m,0,2,W("Hide Apple Music"));
+ AppendMenuW(m,0,1,TXT(Restore));
+ AppendMenuW(m,0,2,TXT(Hide));
  AppendMenuW(m,0x800,0,0);
- AppendMenuW(m,minimizeEnabled?8:0,3,W("Minimize to tray"));
- AppendMenuW(m,closeEnabled?8:0,4,W("Close button to tray"));
+ AppendMenuW(m,minimizeEnabled?8:0,3,TXT(Minimize));
+ AppendMenuW(m,closeEnabled?8:0,4,TXT(Close));
  AppendMenuW(m,0x800,0,0);
- AppendMenuW(m,startup(-1)==1?8:0,5,W("Start with Windows"));
- AppendMenuW(m,hoverEnabled?8:0,9,W("Tray player on hover"));
- AppendMenuW(m,miniAlwaysTop?8:0,6,W("Apple Music MiniPlayer always on top"));
+ AppendMenuW(m,startup(-1)==1?8:0,5,TXT(Startup));
+ AppendMenuW(m,hoverEnabled?8:0,9,TXT(Hover));
+ AppendMenuW(m,miniAlwaysTop?8:0,6,TXT(Top));
  AppendMenuW(m,0x800,0,0);
- AppendMenuW(m,0,8,W("Exit tray helper only"));
- AppendMenuW(m,0,7,W("Exit Apple Music"));
+#ifdef _WIN32
+ WCHAR label[128];swprintf(label,128,TXT(Check),(unsigned)BUILD_NUMBER);
+ AppendMenuW(m,checking?1:0,10,checking?TXT(Busy):label);
+ AppendMenuW(m,0x800,0,0);
+#endif
+ AppendMenuW(m,0,8,TXT(Exit));
+ AppendMenuW(m,0,7,TXT(Quit));
  SetForegroundWindow(host);UINT c=TrackPopupMenu(m,0x102,pt.x,pt.y,0,host,0);DestroyMenu(m);menuOpen=0;PostMessageW(host,0,0,0);
- switch(c){case 1:restore();break;case 2:hide(find());break;case 3:minimizeEnabled=!minimizeEnabled;break;case 4:setCloseMode(!closeEnabled);closePreference(0);break;case 9:setHoverEnabled(!hoverEnabled);hoverSetting(1);break;case 8:DestroyWindow(host);break;case 5:if(startup(startup(-1)!=1)<0)MessageBoxW(host,W("Unable to update startup setting."),W("Apple Music Tray"),0x30);break;case 6:miniAlwaysTop=!miniAlwaysTop;saveMiniTop();if(miniAlwaysTop)ensureMiniTop();else restoreMiniTop();break;case 7:exitboth();break;}
+ switch(c){
+#ifdef _WIN32
+ case 10:beginCheck();break;
+#endif
+ case 1:restore();break;case 2:hide(find());break;case 3:minimizeEnabled=!minimizeEnabled;break;case 4:setCloseMode(!closeEnabled);closePreference(0);break;case 9:setHoverEnabled(!hoverEnabled);hoverSetting(1);break;case 8:DestroyWindow(host);break;case 5:if(startup(startup(-1)!=1)<0)MessageBoxW(host,TXT(AutoFail),W("Apple Music Tray"),0x30);break;case 6:miniAlwaysTop=!miniAlwaysTop;saveMiniTop();if(miniAlwaysTop)ensureMiniTop();else restoreMiniTop();break;case 7:exitboth();break;}
 }
 static LRESULT CALLBACK wnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  (void)wp;
  if(taskbar&&msg==taskbar){miniTabHidden=0;hideHover();addtray();return 0;}
  switch(msg){
  case TRAYMSG: if(lp==0x200)hoverMove();else if(lp==0x203){hideHover();toggle();}else if(lp==0x204){menuSuppress=1;hideHover();}else if(lp==0x205||lp==0x7b){hideHover();menu();}return 0;
+#ifdef _WIN32
+ case UPDATE_DONE:finishCheck((unsigned)wp,(U64)lp);return 0;
+ case WM_SETTINGCHANGE:refreshLanguage();return 0;
+#endif
  case 0x8003:DestroyWindow(host);return 0;
  case HIDEMSG:hide((HWND)wp);return 0;
  case 0x113:if(wp==4){miniTick();return 0;}if(wp==3){fadeTick();return 0;}if(wp==1&&!hoverActive){if(mediaThread&&WaitForSingleObject(mediaThread,0)==0){CloseHandle(mediaThread);mediaThread=0;}if(!mediaThread&&queuedCommand)startHoverRead();}
  if(wp==1&&!miniWait&&!closingWindow)miniTick();
  if(wp==1&&menuSuppress&&!menuOpen){RECT rr;if(!onIcon(&rr))menuSuppress=0;}if(wp==2){hoverTick();return 0;}if(closingWindow){
  if(!IsWindow(closingWindow)||pidof(closingWindow)!=closingPid){closingWindow=0;exitboth();return 0;}
- if(closingTicks&&!--closingTicks){closingWindow=0;MessageBoxW(host,W("Apple Music is still open. Close it normally, then choose Exit again."),W("Apple Music Tray"),0x30);}
+ if(closingTicks&&!--closingTicks){closingWindow=0;MessageBoxW(host,TXT(StillOpen),W("Apple Music Tray"),0x30);}
  return 0;
  }if(launchPending){if(find())launchPending=0;else launchPending--;}if(exitPending&&(!launchPending||find())){exitPending=0;exitboth();return 0;}if(!trayReady){addtray();return 0;}if(cooldown)cooldown--;if(pending)pending--;if(!pending&&hidden&&IsWindow(hidden)&&pidof(hidden)==hiddenPid){if(IsWindowVisible(hidden)){lastStatus=W("Window still visible after hide request.");RemovePropW(hidden,MARK);hidden=0;hiddenPid=0;}else lastStatus=W("Window successfully hidden.");} { HWND a=find();if(a&&!cooldown&&minimizeEnabled&&IsIconic(a)&&IsWindowVisible(a))hide(a); }return 0;
  case WM_CLOSE_:exitboth();return 0;
@@ -432,7 +448,7 @@ void WINAPI mainCRTStartup(void){
  if(!RegisterClassExW(&wc))ExitProcess(1);
  host=CreateWindowExW(0x80,wc.lpszClassName,W("Apple Music Tray"),0,0,0,0,0,0,0,h,0);
  if(!host)ExitProcess(2);
- hoverSetting(0);loadMiniTop();addtray();if(!trayReady){MessageBoxW(0,W("Could not create tray icon."),W("Apple Music Tray"),0x10);ExitProcess(3);}
+ refreshLanguage();hoverSetting(0);loadMiniTop();addtray();if(!trayReady){MessageBoxW(0,TXT(TrayFail),W("Apple Music Tray"),0x10);ExitProcess(3);}
  closePreference(1);
  if(!SetTimer(host,1,350,0)){DestroyWindow(host);ExitProcess(4);}
  launchmusic();

@@ -97,7 +97,7 @@ static void miniTick(void){
   }
   miniKeySent=1; if(SendInput(6,in,sizeof(MiniInput))!=6){unmaskMain(0);return;}
  }
- if(!--miniWait){unmaskMain(0);MessageBoxW(host,W("Could not confirm MiniPlayer. Open it in Apple Music using Ctrl+Shift+M."),W("Apple Music Tray"),0x30);}
+ if(!--miniWait){unmaskMain(0);MessageBoxW(host,TXT(Mini),W("Apple Music Tray"),0x30);}
 }
 static void openMini(void){
  if(miniWait)return;

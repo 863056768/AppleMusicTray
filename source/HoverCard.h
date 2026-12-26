@@ -168,7 +168,7 @@ static LRESULT CALLBACK cardWnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
    cardText(dc,W("\x266b"),33,24,38,40,28,500,0xffffff);
   }
   drawTitle(dc,displayMedia.available?displayMedia.title:W("Apple Music"),width-106);
-  cardText(dc,displayMedia.available?displayMedia.artist:W("No track information"),90,44,width-106,22,14,400,0xdcdada);
+  cardText(dc,displayMedia.available?displayMedia.artist:TXT(NoTrack),90,44,width-106,22,14,400,0xdcdada);
   if(displayMedia.available){
    long long position=displayMedia.position;
    if(displayMedia.status==4&&displayMedia.duration>0){U64 now=GetTickCount64();if(now>=displayMedia.sampledAt){U64 delta=now-displayMedia.sampledAt;U64 remain=(U64)(displayMedia.duration-position);position+=(long long)(delta>remain/10000?remain:delta*10000);}}

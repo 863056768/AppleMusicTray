@@ -30,7 +30,7 @@ jobs:
       - name: Test hook, card visibility, hit targets and embedded resources
         run: |
           $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
-          gcc -Os -DUNICODE -D_UNICODE TestPortable.c -o check.exe -lshcore -lruntimeobject -lole32 -loleaut32 -lgdi32 -lshell32 -ladvapi32 -luser32
+          gcc -Os -DUNICODE -D_UNICODE TestPortable.c -o check.exe -lshcore -lruntimeobject -lole32 -loleaut32 -lgdi32 -lshell32 -ladvapi32 -luser32 -lwinhttp
           if ($LASTEXITCODE) {exit 1}
           ./check.exe
       - uses: actions/upload-artifact@v4

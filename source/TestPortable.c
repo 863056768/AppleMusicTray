@@ -12,6 +12,16 @@ static BOOL WINAPI drop(HHOOK h){assert(h==(HHOOK)1);removes++;return TRUE;}
 #define MessageBoxW(...) 0
 #include "TrayMain.c"
 int main(void){
+ LANGID locales[]={0x0409,0x0804,0x0404,0x0411,0x0412,0x0407,0x040c,0x080a,0x0416};
+ for(int i=0;i<UI_COUNT;i++){
+  assert(languageFor(locales[i])==i);
+  for(int k=0;k<TXT_COUNT;k++)assert(strings[k][i]&&strings[k][i][0]);
+ }
+ assert(languageFor(0x0c04)==LANG_TW_UI&&languageFor(0x1004)==LANG_CN_UI);
+ assert(languageFor(0x0410)==LANG_EN_UI);
+ U64 id=0;
+ assert(parseRun("{\"workflow_runs\":[{\"id\":52017339897,\"run_number\": 123}]}",&id)==123&&id==52017339897ULL);
+ assert(!parseRun("{\"workflow_runs\":[]}",&id)&&!parseRun("bad",&id));
  assert(!closeEnabled && !mouseHook);
  setCloseMode(0);assert(!removes);
  setCloseMode(1);setCloseMode(1);assert(closeEnabled && adds==1);
