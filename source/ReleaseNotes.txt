@@ -1,2 +1,2 @@
-支持签名验证、一键更新和可选的启动检查。仅需下载 EXE。
-Signed single-file updates, optional startup checks and rollback on launch failure.
+单文件自更新。新增云端下载验证和回滚测试，清理上游安装包。
+Single-file updates. Added live download and rollback tests and removed the upstream installer.

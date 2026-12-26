@@ -51,6 +51,13 @@ jobs:
           gcc "-DBUILD_NUMBER=$env:GITHUB_RUN_NUMBER" -Os -DUNICODE -D_UNICODE TestPortable.c -o check.exe -lshcore -lruntimeobject -lole32 -loleaut32 -lgdi32 -lshell32 -ladvapi32 -luser32 -lwinhttp -lbcrypt
           if ($LASTEXITCODE) {exit 1}
           ./check.exe
+      - name: Verify previous release and exercise rollback
+        run: |
+          $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
+          gcc "-DBUILD_NUMBER=$env:GITHUB_RUN_NUMBER" -Os -DUNICODE -D_UNICODE TestRollback.c -o rollback.exe -lshcore -lruntimeobject -lole32 -loleaut32 -lgdi32 -lshell32 -ladvapi32 -luser32 -lwinhttp -lbcrypt
+          if ($LASTEXITCODE) {exit 1}
+          ./rollback.exe
+          if ($LASTEXITCODE) {exit 1}
       - uses: actions/upload-artifact@v4
         with:
           name: AppleMusicTray-Windows-x64
