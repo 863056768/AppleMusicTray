@@ -1,3 +1,4 @@
+#define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include <assert.h>
 static int adds, removes, fail;
@@ -18,5 +19,19 @@ int main(void){
  fail=1;setCloseMode(1);assert(!mouseHook && !closeEnabled);
  fail=0;setCloseMode(1);assert(closeEnabled && adds==3);
  setCloseMode(0);assert(removes==2);
+ HMODULE binary=LoadLibraryExW(L"AppleMusicTray-Portable.exe",0,LOAD_LIBRARY_AS_DATAFILE);
+ assert(binary);
+ for(int size=16;size<=32;size+=4){
+  HICON icon=LoadImageW(binary,MAKEINTRESOURCEW(1),IMAGE_ICON,size,size,0);
+  assert(icon);DestroyIcon(icon);
+ }
+ FreeLibrary(binary);
+ assert(hoverEnabled);
+ hoverActive=hoverShown=1;queuedCommand=17;
+ setHoverEnabled(0);hoverMove();
+ assert(!hoverActive&&!hoverShown&&!mediaThread&&!queuedCommand);
+ setHoverEnabled(1);assert(hoverEnabled);
+ for(int i=0;i<4;i++)assert(buttonAt(buttonCenter(i),126)==i);
+ assert(buttonAt(176,90)==-1);
  return 0;
 }

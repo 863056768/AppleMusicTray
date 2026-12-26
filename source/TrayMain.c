@@ -124,6 +124,21 @@ static void copy(WCHAR *d,LPCWSTR s,unsigned cap){unsigned i=0;while(i+1<cap&&s[
 #include "HoverMedia.h"
 #include "HoverCard.h"
 static HWND hoverCard;
+static int hoverEnabled=1;
+static void hoverSetting(int save){
+ HKEY k; DWORD value=hoverEnabled,size=4,type=0;
+ HKEY user=(HKEY)(U64)0xffffffff80000001ULL;
+ LPCWSTR path=W("Software\\AppleMusicTray"),name=W("PortableHoverPlayer");
+ if(!save){
+  if(RegOpenKeyExW(user,path,0,1,&k))return;
+  if(!RegQueryValueExW(k,name,0,&type,(unsigned char*)&value,&size)&&type==4&&size==4)
+   hoverEnabled=value!=0;
+ }else{
+  if(RegCreateKeyExW(user,path,0,0,0,2,0,&k,0))return;
+  RegSetValueExW(k,name,0,4,(unsigned char*)&value,4);
+ }
+ RegCloseKey(k);
+}
 static U64 hoverSince,hoverRefresh,hoverPaint;
 static int hoverActive,hoverShown,hoverAbandoned,menuOpen,menuSuppress,queuedCommand;
 static int cardX,cardY,cardH;
@@ -162,7 +177,7 @@ static void showHover(RECT r,int pending){
   WNDCLASSEXW wc;zero(&wc,sizeof(wc));wc.cbSize=sizeof(wc);wc.lpfnWndProc=cardWnd;wc.hCursor=LoadCursorW(0,(LPCWSTR)P(32512));wc.hInstance=GetModuleHandleW(0);wc.lpszClassName=W("AppleMusicTrayCard");
   RegisterClassExW(&wc);
   hoverCard=CreateWindowExW(0x08080088,wc.lpszClassName,W("Apple Music Tray"),0x80000000,0,0,CARD_W,CARD_H,0,0,wc.hInstance,0);
-  if(hoverCard){HANDLE region=CreateRoundRectRgn(0,0,CARD_W+1,CARD_H+1,18,18);if(region&&!SetWindowRgn(hoverCard,region,0))DeleteObject(region);}
+  if(hoverCard){HANDLE region=CreateRoundRectRgn(0,0,CARD_W+1,CARD_H+1,26,26);if(region&&!SetWindowRgn(hoverCard,region,0))DeleteObject(region);}
  }
  if(!hoverCard)return;
  int width=CARD_W,height=CARD_H;
@@ -174,7 +189,7 @@ static void showHover(RECT r,int pending){
  if(x<bounds.left)x=bounds.left;if(x+width>bounds.right)x=bounds.right-width;
  if(y+height>bounds.bottom)y=bounds.bottom-height;
  cardX=x;cardY=y;cardH=height;
- HANDLE rr=CreateRoundRectRgn(0,0,width+1,height+1,18,18);if(rr&&!SetWindowRgn(hoverCard,rr,0))DeleteObject(rr);
+ HANDLE rr=CreateRoundRectRgn(0,0,width+1,height+1,26,26);if(rr&&!SetWindowRgn(hoverCard,rr,0))DeleteObject(rr);
  SetLayeredWindowAttributes(hoverCard,0,(unsigned char)fadeAlpha,2);
  SetWindowPos(hoverCard,(HWND)P(-1),x,y,width,height,0x50);fadeTo(255);
  InvalidateRect(hoverCard,0,0);
@@ -187,13 +202,18 @@ static void startHoverRead(void){
  hoverAbandoned=0;workerCommand=queuedCommand;queuedCommand=0;
  mediaThread=CreateThread(0,0,readMedia,0,0,0);
 }
+static void setHoverEnabled(int enabled){
+ hoverEnabled=enabled;
+ if(!enabled){queuedCommand=0;hideHover();}
+}
 static void hoverMove(void){
+ if(!hoverEnabled)return;
  RECT r;if(menuOpen||menuSuppress||!onIcon(&r))return;
  if(!hoverActive){hoverAnchor=r;emptyReads=0;hoverActive=1;hoverSince=GetTickCount64();hoverRefresh=0;SetTimer(host,2,50,0);startHoverRead();}
 }
 static void hoverTick(void){
  RECT r=hoverAnchor;POINT pt;GetCursorPos(&pt);
- if(menuOpen||menuSuppress||!hoverActive){hideHover();return;}
+ if(!hoverEnabled||menuOpen||menuSuppress||!hoverActive){hideHover();return;}
  if(!onIcon(&r)){
   r=hoverAnchor;
   /* Keep alive over the popup and the short gap connecting icon to popup. */
@@ -219,7 +239,7 @@ static void hoverTick(void){
  }
 }
 static void cardAction(int action){
- if(menuOpen||!hoverShown||!displayMedia.available)return;
+ if(!hoverEnabled||menuOpen||!hoverShown||!displayMedia.available)return;
 
  if(action==99){hideHover();openMini();return;}
  queuedCommand=action;if(!mediaThread)startHoverRead();
@@ -370,12 +390,13 @@ static void menu(void){
  AppendMenuW(m,closeEnabled?8:0,4,W("Close button to tray"));
  AppendMenuW(m,0x800,0,0);
  AppendMenuW(m,startup(-1)==1?8:0,5,W("Start with Windows"));
- AppendMenuW(m,miniAlwaysTop?8:0,6,W("MiniPlayer Always on Top"));
+ AppendMenuW(m,hoverEnabled?8:0,9,W("Tray player on hover"));
+ AppendMenuW(m,miniAlwaysTop?8:0,6,W("Apple Music MiniPlayer always on top"));
  AppendMenuW(m,0x800,0,0);
  AppendMenuW(m,0,8,W("Exit tray helper only"));
  AppendMenuW(m,0,7,W("Exit Apple Music"));
  SetForegroundWindow(host);UINT c=TrackPopupMenu(m,0x102,pt.x,pt.y,0,host,0);DestroyMenu(m);menuOpen=0;PostMessageW(host,0,0,0);
- switch(c){case 1:restore();break;case 2:hide(find());break;case 3:minimizeEnabled=!minimizeEnabled;break;case 4:setCloseMode(!closeEnabled);closePreference(0);break;case 8:DestroyWindow(host);break;case 5:if(startup(startup(-1)!=1)<0)MessageBoxW(host,W("Unable to update startup setting."),W("Apple Music Tray"),0x30);break;case 6:miniAlwaysTop=!miniAlwaysTop;saveMiniTop();if(miniAlwaysTop)ensureMiniTop();else restoreMiniTop();break;case 7:exitboth();break;}
+ switch(c){case 1:restore();break;case 2:hide(find());break;case 3:minimizeEnabled=!minimizeEnabled;break;case 4:setCloseMode(!closeEnabled);closePreference(0);break;case 9:setHoverEnabled(!hoverEnabled);hoverSetting(1);break;case 8:DestroyWindow(host);break;case 5:if(startup(startup(-1)!=1)<0)MessageBoxW(host,W("Unable to update startup setting."),W("Apple Music Tray"),0x30);break;case 6:miniAlwaysTop=!miniAlwaysTop;saveMiniTop();if(miniAlwaysTop)ensureMiniTop();else restoreMiniTop();break;case 7:exitboth();break;}
 }
 static LRESULT CALLBACK wnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  (void)wp;
@@ -411,7 +432,7 @@ void WINAPI mainCRTStartup(void){
  if(!RegisterClassExW(&wc))ExitProcess(1);
  host=CreateWindowExW(0x80,wc.lpszClassName,W("Apple Music Tray"),0,0,0,0,0,0,0,h,0);
  if(!host)ExitProcess(2);
- loadMiniTop();addtray();if(!trayReady){MessageBoxW(0,W("Could not create tray icon."),W("Apple Music Tray"),0x10);ExitProcess(3);}
+ hoverSetting(0);loadMiniTop();addtray();if(!trayReady){MessageBoxW(0,W("Could not create tray icon."),W("Apple Music Tray"),0x10);ExitProcess(3);}
  closePreference(1);
  if(!SetTimer(host,1,350,0)){DestroyWindow(host);ExitProcess(4);}
  launchmusic();

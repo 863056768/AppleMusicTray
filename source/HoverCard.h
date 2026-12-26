@@ -25,22 +25,22 @@ DECL(HANDLE,CreateRoundRectRgn,(int,int,int,int,int,int))
 DECL(int,SetWindowRgn,(HWND,HANDLE,BOOL))
 #endif
 static MediaData displayMedia;
-#define CARD_W 440
-#define CARD_H 234
+#define CARD_W 352
+#define CARD_H 154
 static U64 titleSince;
 static int titleScroll;
 static int hasCJK(LPCWSTR s){for(;*s;s++)if((*s>=0x2e80&&*s<=0x9fff)||(*s>=0xf900&&*s<=0xfaff)||(*s>=0xd800&&*s<=0xdbff))return 1;return 0;}
 static void cardAction(int action);
 static unsigned cardColor(void){
- if(!displayMedia.art)return 0x332820;
+ if(!displayMedia.art)return 0x393331;
  unsigned r=0,g=0,b=0,n=0;
  for(unsigned i=0;i<4096;i+=5){
   unsigned p=displayMedia.pixels[i],rr=(p>>16)&255,gg=(p>>8)&255,bb=p&255;
   if(rr+gg+bb<50||rr+gg+bb>690)continue;
   r+=rr;g+=gg;b+=bb;n++;
  }
- if(!n)return 0x332820;
- return (18+r/n*45/100)|((18+g/n*45/100)<<8)|((18+b/n*45/100)<<16);
+ if(!n)return 0x393331;
+ return (34+r/n*20/100)|((32+g/n*20/100)<<8)|((38+b/n*20/100)<<16);
 }
 static void fillCard(HDC dc,int x,int y,int w,int h,DWORD color){
  RECT r={x,y,x+w,y+h};HANDLE b=CreateSolidBrush(color);if(b){FillRect(dc,&r,b);DeleteObject(b);}
@@ -52,19 +52,19 @@ static void cardText(HDC dc,LPCWSTR s,int x,int y,int w,int h,int size,int weigh
  if(prev)SelectObject(dc,prev);if(font)DeleteObject(font);
 }
 static void drawTitle(HDC dc,LPCWSTR text,int width){
- HANDLE font=CreateFontW(-24,0,0,0,600,0,0,0,1,0,0,5,0,hasCJK(text)?W("Microsoft YaHei"):W("Segoe UI Variable Display"));
+ HANDLE font=CreateFontW(-17,0,0,0,600,0,0,0,1,0,0,5,0,hasCJK(text)?W("Microsoft YaHei"):W("Segoe UI Variable Display"));
  HANDLE old=font?SelectObject(dc,font):0;SetTextColor(dc,0xffffff);SetBkMode(dc,1);
  RECT measure={0,0,0,34};DrawTextW(dc,text,-1,&measure,0x400|0x20|0x800);
  int tw=measure.right-measure.left;titleScroll=tw>width;
- RECT r={138,20,138+width,54};
+ RECT r={90,19,90+width,43};
  if(!titleScroll)DrawTextW(dc,text,-1,&r,0x20|4|0x800|0x8000);
  else{
   U64 now=GetTickCount64(),elapsed=now>=titleSince?now-titleSince:0;
   unsigned travel=(unsigned)(tw+44),period=1200+travel*1000/36;
   unsigned phase=(unsigned)(elapsed%period),offset=phase<1200?0:(phase-1200)*36/1000;
   int saved=SaveDC(dc);
-  if(saved){IntersectClipRect(dc,138,20,138+width,54);
-   RECT a={138-(int)offset,20,138-(int)offset+tw+4,54};DrawTextW(dc,text,-1,&a,0x20|4|0x800);
+  if(saved){IntersectClipRect(dc,90,19,90+width,43);
+   RECT a={90-(int)offset,19,90-(int)offset+tw+4,43};DrawTextW(dc,text,-1,&a,0x20|4|0x800);
    a.left+=travel;a.right+=travel;DrawTextW(dc,text,-1,&a,0x20|4|0x800);RestoreDC(dc,saved);
   }else DrawTextW(dc,text,-1,&r,0x20|4|0x800|0x8000);
  }
@@ -77,10 +77,10 @@ static void timeText(WCHAR *s,long long ticks){
 }
 static int hotButton=-1,pressedButton=-1,flashButton=-1;
 static U64 flashAt;
-static int buttonCenter(int i){return i==0?80:i==1?180:i==2?280:380;}
+static int buttonCenter(int i){return i==0?119:i==1?176:i==2?233:316;}
 static int buttonAt(int x,int y){
- if(y<177||y>=227)return -1;
- for(int i=0;i<4;i++)if(x>=buttonCenter(i)-31&&x<buttonCenter(i)+31)return i;
+ if(y<106||y>=148)return -1;
+ for(int i=0;i<4;i++)if(x>=buttonCenter(i)-23&&x<buttonCenter(i)+23)return i;
  return -1;
 }
 static void resetCardButtons(void){hotButton=pressedButton=flashButton=-1;}
@@ -115,16 +115,21 @@ static void aaRound(HDC dc,int x,int y,int w,int h,int radius,DWORD bg,DWORD fg)
  }}
 }
 static void transport(HDC dc,int i,int playing,unsigned bg){
- int cx=buttonCenter(i),cy=202,shrink=0,alpha=0;
+ int cx=buttonCenter(i),cy=126,shrink=0,alpha=0;
  if(hotButton==i)alpha=10;
  if(pressedButton==i){alpha=24;shrink=2;}
  if(flashButton==i){U64 elapsed=GetTickCount64()-flashAt;if(elapsed<180){int fade=(int)(180-elapsed);alpha+=fade*20/180;shrink=fade*2/180;}}
- if(alpha){roundButton(dc,cx-29,cy-23,58,46,10,mixColor(bg,0xffffff,alpha));bg=mixColor(bg,0xffffff,alpha);}
+ if(alpha){roundButton(dc,cx-20,cy-19,40,38,12,mixColor(bg,0xffffff,alpha));bg=mixColor(bg,0xffffff,alpha);}
  DWORD col=0xffffff;
- if(i==3){aaRound(dc,cx-13,cy-10,26,19,4,bg,col);aaRound(dc,cx-10,cy-7,20,13,2,col,bg);fillCard(dc,cx-8,cy+8,3,4,col);fillCard(dc,cx-6,cy-3,4,5,col);fillCard(dc,cx+2,cy-3,4,5,col);}
- else if(i==1&&playing){aaRound(dc,cx-10+shrink,cy-12+shrink,7-shrink,24-2*shrink,2,bg,col);aaRound(dc,cx+3,cy-12+shrink,7-shrink,24-2*shrink,2,bg,col);}
- else if(i==1)aaTriangle(dc,cx-8+shrink,cy-12+shrink,21-2*shrink,24-2*shrink,0,bg);
- else {int x=cx-15+shrink,y=cy-10+shrink,w=15-shrink,h=20-2*shrink;aaTriangle(dc,x,y,w,h,i==0,bg);aaTriangle(dc,x+w,y,w,h,i==0,bg);}
+ if(i==3){
+  aaRound(dc,cx-10,cy-7,20,14,3,bg,col);
+  aaRound(dc,cx-8,cy-5,16,10,1,col,bg);
+  aaRound(dc,cx,cy-1,7,5,1,bg,col);
+ }else if(i==1&&playing){
+  for(int j=-1;j<=1;j+=2)aaRound(dc,cx+j*5-3,cy-10+shrink,6,20-2*shrink,2,bg,col);
+ }else if(i==1)aaTriangle(dc,cx-7+shrink,cy-10+shrink,17-2*shrink,20-2*shrink,0,bg);
+ else {int w=11-shrink,h=14-2*shrink;for(int k=-1;k<=0;k++)aaTriangle(dc,cx+k*w,cy-h/2,w,h,i==0,bg);}
+
 }
 static LRESULT CALLBACK cardWnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  if(msg==0x20){SetCursor(LoadCursorW(0,(LPCWSTR)P(32512)));return 1;}
@@ -146,21 +151,36 @@ static LRESULT CALLBACK cardWnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
   HDC mem=CreateCompatibleDC(screen);HANDLE bitmap=mem?CreateCompatibleBitmap(screen,width,height):0;
   HANDLE oldBitmap=bitmap?SelectObject(mem,bitmap):0;
   HDC dc=oldBitmap?mem:screen;unsigned c=cardColor();
-  for(int y=0;y<height;y+=4){unsigned rr=(c&255)*(height*3-y)/(height*3),gg=((c>>8)&255)*(height*3-y)/(height*3),bb=((c>>16)&255)*(height*3-y)/(height*3);fillCard(dc,0,y,width,4,rr|(gg<<8)|(bb<<16));}
+  fillCard(dc,0,0,width,height,c);
+  for(int y=0;y<106;y++)fillCard(dc,0,y,width,1,mixColor(c,0xffffff,10*(106-y)/106));
   if(displayMedia.art){
    struct {unsigned size;int width,height;unsigned short planes,bits;unsigned compression,image;int x,y;unsigned used,important;} bi={40,64,-64,1,32,0,16384,0,0,0,0};
-   StretchDIBits(dc,20,20,100,100,0,0,64,64,displayMedia.pixels,(const void*)&bi,0,0xcc0020);
-  }else{fillCard(dc,20,20,100,100,0x66594c);cardText(dc,W("\x266b"),48,40,56,56,40,500,0xffffff);}
-  drawTitle(dc,displayMedia.available?displayMedia.title:W("Apple Music Tray"),width-156);
-  cardText(dc,!displayMedia.available?W("No track information"):displayMedia.artist,138,57,width-156,26,19,400,0xe5e5e5);
-  if(displayMedia.available)cardText(dc,displayMedia.album,138,88,width-156,27,17,400,0xc8c8c8);
+   int saved=SaveDC(dc);
+#ifdef _WIN32
+   HRGN clip=CreateRoundRectRgn(16,14,77,75,12,12);
+   if(saved&&clip)SelectClipRgn(dc,clip);
+   if(clip)DeleteObject(clip);
+#endif
+   StretchDIBits(dc,16,14,60,60,0,0,64,64,displayMedia.pixels,(const void*)&bi,0,0xcc0020);
+   if(saved)RestoreDC(dc,saved);
+  }else{
+   roundButton(dc,16,14,60,60,8,mixColor(c,0xffffff,18));
+   cardText(dc,W("\x266b"),33,24,38,40,28,500,0xffffff);
+  }
+  drawTitle(dc,displayMedia.available?displayMedia.title:W("Apple Music"),width-106);
+  cardText(dc,displayMedia.available?displayMedia.artist:W("No track information"),90,44,width-106,22,14,400,0xdcdada);
   if(displayMedia.available){
    long long position=displayMedia.position;
    if(displayMedia.status==4&&displayMedia.duration>0){U64 now=GetTickCount64();if(now>=displayMedia.sampledAt){U64 delta=now-displayMedia.sampledAt;U64 remain=(U64)(displayMedia.duration-position);position+=(long long)(delta>remain/10000?remain:delta*10000);}}
    WCHAR a[16],b[16];timeText(a,position);timeText(b,displayMedia.duration);
-   if(displayMedia.duration>0){fillCard(dc,20,140,width-40,5,0x777777);int p=(int)((width-40)*position/displayMedia.duration);if(p>0)fillCard(dc,20,140,p,5,0xffffff);cardText(dc,a,20,151,80,24,15,400,0xe5e5e5);cardText(dc,b,width-75,151,65,24,15,400,0xe5e5e5);}
-   cardText(dc,displayMedia.status==4?W("Playing"):displayMedia.status==5?W("Paused"):W("Apple Music"),width/2-40,151,100,24,15,500,0xffffff);
-   unsigned buttonBg=0;for(int j=0;j<24;j+=8)buttonBg|=(((c>>j)&255)*(height*3-202)/(height*3))<<j;
+   if(displayMedia.duration>0){
+    cardText(dc,a,16,81,48,20,12,400,0xdcdada);
+    cardText(dc,b,width-51,81,46,20,12,400,0xdcdada);
+    int track=width-120,p=(int)(track*position/displayMedia.duration);
+    fillCard(dc,60,90,track,3,mixColor(c,0xffffff,23));
+    if(p>0&&p<=track)fillCard(dc,60,90,p,3,0xffffff);
+   }
+   unsigned buttonBg=c;
    for(int i=0;i<4;i++)transport(dc,i,displayMedia.status==4,buttonBg);
 
   }

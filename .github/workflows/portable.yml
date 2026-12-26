@@ -1,0 +1,40 @@
+name: Portable Windows
+on:
+  push:
+    branches: [portable]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: source
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build embedded icon and tray helper
+        run: |
+          python -m pip install --only-binary=:all: Pillow==11.3.0
+          if ($LASTEXITCODE) {exit 1}
+          python tray_icon.py
+          if ($LASTEXITCODE) {exit 1}
+          $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
+          ./Build-Portable.ps1
+          if ($LASTEXITCODE) {exit 1}
+          Get-FileHash AppleMusicTray-Portable.exe | Format-List
+      - name: Test hook, card visibility, hit targets and embedded resources
+        run: |
+          $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
+          gcc -Os -DUNICODE -D_UNICODE TestPortable.c -o check.exe -lshcore -lruntimeobject -lole32 -loleaut32 -lgdi32 -lshell32 -ladvapi32 -luser32
+          if ($LASTEXITCODE) {exit 1}
+          ./check.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AppleMusicTray-Windows-x64
+          path: source/AppleMusicTray-Portable.exe
+          if-no-files-found: error
