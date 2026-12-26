@@ -108,7 +108,7 @@ static HWND host,hidden,target,pressed;
 static DWORD hiddenPid,targetPid;
 static HHOOK mouseHook;
 static UINT taskbar;
-static int closeEnabled=1, minimizeEnabled=1, trayReady=0, cooldown=0, pending=0;
+static int closeEnabled=0, minimizeEnabled=1, trayReady=0, cooldown=0, pending=0;
 #define MARK W("AppleMusicTrayHelper.Hidden.v1")
 static NOTIFYICONDATAW nid;
 static HICON musicIcon;
@@ -226,7 +226,7 @@ static void cardAction(int action){
 }
 static DWORD pidof(HWND w){DWORD p=0;GetWindowThreadProcessId(w,&p);return p;}
 static int apple(HWND w){
- DWORD p=pidof(w),n=256,m=1024; WCHAR family[256],path[1024]; unsigned i;
+ DWORD p=pidof(w),m=1024; UINT n=256; WCHAR family[256],path[1024]; unsigned i;
  if(!p||!IsWindow(w)||GetWindow(w,4))return 0;
  HANDLE h=OpenProcess(0x1000,0,p); if(!h)return 0;
  int ok=0;
@@ -315,6 +315,30 @@ static LRESULT CALLBACK mouse(int code,WPARAM msg,LPARAM lp){
  }
  return CallNextHookEx(mouseHook,code,msg,lp);
 }
+static void setCloseMode(int enable){
+ pressed=0;
+ if(enable && !mouseHook){
+  mouseHook=SetWindowsHookExW(14,mouse,GetModuleHandleW(0),0);
+  if(!mouseHook)MessageBoxW(host,W("Cannot enable close interception."),W("Apple Music Tray"),0x30);
+ }else if(!enable && mouseHook){
+  if(UnhookWindowsHookEx(mouseHook))mouseHook=0;
+  else MessageBoxW(host,W("Cannot remove mouse hook. Exit the tray helper."),W("Apple Music Tray"),0x30);
+ }
+ closeEnabled=mouseHook!=0;
+}
+static void closePreference(int load){
+ HKEY key;DWORD value=closeEnabled,size=4,type=0;
+ HKEY user=(HKEY)(U64)0xffffffff80000001ULL;
+ LPCWSTR path=W("Software\\AppleMusicTray"),name=W("PortableCloseToTray");
+ if(load){
+  if(RegOpenKeyExW(user,path,0,1,&key))return;
+  if(!RegQueryValueExW(key,name,0,&type,(unsigned char*)&value,&size)&&type==4&&size==4&&value==1)setCloseMode(1);
+ }else{
+  if(RegCreateKeyExW(user,path,0,0,0,2,0,&key,0))return;
+  RegSetValueExW(key,name,0,4,(unsigned char*)&value,4);
+ }
+ RegCloseKey(key);
+}
 static int startup(int set){
  HKEY k; LPCWSTR key=W("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), name=W("AppleMusicTray");
  if(RegOpenKeyExW((HKEY)(U64)0xffffffff80000001ULL,key,0,set<0?1:3,&k)!=0)return -1;
@@ -343,14 +367,15 @@ static void menu(void){
  AppendMenuW(m,0,2,W("Hide Apple Music"));
  AppendMenuW(m,0x800,0,0);
  AppendMenuW(m,minimizeEnabled?8:0,3,W("Minimize to tray"));
- AppendMenuW(m,(closeEnabled?8:0)|(mouseHook?0:1),4,W("Close button to tray"));
+ AppendMenuW(m,closeEnabled?8:0,4,W("Close button to tray"));
  AppendMenuW(m,0x800,0,0);
  AppendMenuW(m,startup(-1)==1?8:0,5,W("Start with Windows"));
  AppendMenuW(m,miniAlwaysTop?8:0,6,W("MiniPlayer Always on Top"));
  AppendMenuW(m,0x800,0,0);
+ AppendMenuW(m,0,8,W("Exit tray helper only"));
  AppendMenuW(m,0,7,W("Exit Apple Music"));
  SetForegroundWindow(host);UINT c=TrackPopupMenu(m,0x102,pt.x,pt.y,0,host,0);DestroyMenu(m);menuOpen=0;PostMessageW(host,0,0,0);
- switch(c){case 1:restore();break;case 2:hide(find());break;case 3:minimizeEnabled=!minimizeEnabled;break;case 4:closeEnabled=!closeEnabled;break;case 5:if(startup(startup(-1)!=1)<0)MessageBoxW(host,W("Unable to update startup setting."),W("Apple Music Tray"),0x30);break;case 6:miniAlwaysTop=!miniAlwaysTop;saveMiniTop();if(miniAlwaysTop)ensureMiniTop();else restoreMiniTop();break;case 7:exitboth();break;}
+ switch(c){case 1:restore();break;case 2:hide(find());break;case 3:minimizeEnabled=!minimizeEnabled;break;case 4:setCloseMode(!closeEnabled);closePreference(0);break;case 8:DestroyWindow(host);break;case 5:if(startup(startup(-1)!=1)<0)MessageBoxW(host,W("Unable to update startup setting."),W("Apple Music Tray"),0x30);break;case 6:miniAlwaysTop=!miniAlwaysTop;saveMiniTop();if(miniAlwaysTop)ensureMiniTop();else restoreMiniTop();break;case 7:exitboth();break;}
 }
 static LRESULT CALLBACK wnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  (void)wp;
@@ -387,8 +412,7 @@ void WINAPI mainCRTStartup(void){
  host=CreateWindowExW(0x80,wc.lpszClassName,W("Apple Music Tray"),0,0,0,0,0,0,0,h,0);
  if(!host)ExitProcess(2);
  loadMiniTop();addtray();if(!trayReady){MessageBoxW(0,W("Could not create tray icon."),W("Apple Music Tray"),0x10);ExitProcess(3);}
- mouseHook=SetWindowsHookExW(14,mouse,h,0);
- if(!mouseHook)closeEnabled=0;
+ closePreference(1);
  if(!SetTimer(host,1,350,0)){DestroyWindow(host);ExitProcess(4);}
  launchmusic();
  while(GetMessageW(&msg,0,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}

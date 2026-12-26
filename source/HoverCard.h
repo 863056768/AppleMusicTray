@@ -149,7 +149,7 @@ static LRESULT CALLBACK cardWnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
   for(int y=0;y<height;y+=4){unsigned rr=(c&255)*(height*3-y)/(height*3),gg=((c>>8)&255)*(height*3-y)/(height*3),bb=((c>>16)&255)*(height*3-y)/(height*3);fillCard(dc,0,y,width,4,rr|(gg<<8)|(bb<<16));}
   if(displayMedia.art){
    struct {unsigned size;int width,height;unsigned short planes,bits;unsigned compression,image;int x,y;unsigned used,important;} bi={40,64,-64,1,32,0,16384,0,0,0,0};
-   StretchDIBits(dc,20,20,100,100,0,0,64,64,displayMedia.pixels,&bi,0,0xcc0020);
+   StretchDIBits(dc,20,20,100,100,0,0,64,64,displayMedia.pixels,(const void*)&bi,0,0xcc0020);
   }else{fillCard(dc,20,20,100,100,0x66594c);cardText(dc,W("\x266b"),48,40,56,56,40,500,0xffffff);}
   drawTitle(dc,displayMedia.available?displayMedia.title:W("Apple Music Tray"),width-156);
   cardText(dc,!displayMedia.available?W("No track information"):displayMedia.artist,138,57,width-156,26,19,400,0xe5e5e5);

@@ -54,7 +54,12 @@ static int awaitBool(void* op){
 }
 static DWORD WINAPI readMedia(void* ignored){
  (void)ignored;zero(&mediaResult,sizeof(mediaResult));
- void *name=0,*factory=0,*op=0,*manager=0,*sessions=0;
+#ifdef _WIN32
+ HSTRING name=0;
+#else
+ void *name=0;
+#endif
+ void *factory=0,*op=0,*manager=0,*sessions=0;
  LPCWSTR className=W("Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager");
  if(RoInitialize(1)<0)return 0;
  if(WindowsCreateString(className,len(className),&name)>=0){
