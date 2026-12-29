@@ -265,7 +265,7 @@ static BOOL CALLBACK scan(HWND w,LPARAM unused){
  if((IsWindowVisible(w)||GetPropW(w,MARK))&&apple(w)&&!isMini(w)){target=w;targetPid=pidof(w);return 0;}return 1;
 }
 static HWND find(void){
- if(hidden&&IsWindow(hidden)&&pidof(hidden)==hiddenPid&&apple(hidden))return hidden;
+ if(hidden&&IsWindow(hidden)&&pidof(hidden)==hiddenPid&&apple(hidden)&&!isMini(hidden))return hidden;
  hidden=0; hiddenPid=0;
  if(target&&IsWindow(target)&&pidof(target)==targetPid&&IsWindowVisible(target)&&apple(target))return target;
  target=0; targetPid=0;
@@ -281,10 +281,14 @@ static void hide(HWND w){
  hidden=w;hiddenPid=pidof(w);pending=4;
  if(!ShowWindowAsync(w,0)){RemovePropW(w,MARK);hidden=0;hiddenPid=0;lastStatus=W("ShowWindowAsync failed.");}else lastStatus=W("Hide requested; waiting for window visibility update.");
 }
+static void syncMouse(HWND w,int restoring);
+static U64 restoreUntil,pressAt;
 static void restore(void){
  HWND w=find(); if(!w)return;
  hidden=0;hiddenPid=0;pending=0;cooldown=5;
+ syncMouse(w,1);
  if(ShowWindowAsync(w,9))RemovePropW(w,MARK);
+ else {restoreUntil=0;syncMouse(w,0);}
  SetForegroundWindow(w);
 }
 static void launchmusic(void){
@@ -322,31 +326,99 @@ static int hitclose(HWND w,POINT pt){
  U64 result=0;LPARAM lp=(LPARAM)((unsigned short)pt.x|((DWORD)(unsigned short)pt.y<<16));
  return SendMessageTimeoutW(w,0x84,0,lp,2,25,&result)&&result==20;
 }
+#define RECHECK_MOUSE 0x8004
+static HWND armed;
+static DWORD armedPid,pressedPid;
+static int refreshQueued,stopping;
+static U64 hookRetry;
+static void requestSync(void){
+ if(!stopping&&!refreshQueued&&host)refreshQueued=PostMessageW(host,RECHECK_MOUSE,0,0);
+}
+static int clickable(HWND w){
+ return w&&w==armed&&armedPid&&pidof(w)==armedPid&&IsWindowVisible(w)&&!IsIconic(w)&&!isMini(w);
+}
 static LRESULT CALLBACK mouse(int code,WPARAM msg,LPARAM lp){
- if(code==0&&closeEnabled&&trayReady){
- MSLLHOOKSTRUCT *s=(MSLLHOOKSTRUCT*)lp;
- if(msg==0x201){
-   pressed=0;
-   HWND w=GetAncestor(WindowFromPoint(s->pt),2);
-   if(w&&w==target&&!isMini(w)&&pidof(w)==targetPid&&hitclose(w,s->pt)){pressed=w;return 1;}
- } else if(msg==0x202&&pressed){
-   HWND w=pressed;pressed=0;
-   if(IsWindow(w)&&w==GetAncestor(WindowFromPoint(s->pt),2)&&hitclose(w,s->pt))PostMessageW(host,HIDEMSG,(WPARAM)w,0);
+ if(code==0&&(msg==0x201||msg==0x202)){
+  MSLLHOOKSTRUCT *s=(MSLLHOOKSTRUCT*)lp;
+  if(msg==0x202&&pressed){
+   HWND w=pressed;DWORD pid=pressedPid;
+   pressed=0;pressedPid=0;
+   if(pid&&pid==armedPid&&clickable(w)&&w==GetAncestor(WindowFromPoint(s->pt),2)&&hitclose(w,s->pt))
+    PostMessageW(host,HIDEMSG,(WPARAM)w,(LPARAM)pid);
+   requestSync();
    return 1;
- }
+  }
+  if(msg==0x201&&armed&&closeEnabled&&trayReady){
+   HWND w=GetAncestor(WindowFromPoint(s->pt),2);
+   if(clickable(w)&&hitclose(w,s->pt)){pressed=w;pressedPid=armedPid;pressAt=GetTickCount64();return 1;}
+  }
  }
  return CallNextHookEx(mouseHook,code,msg,lp);
 }
-static void setCloseMode(int enable){
- pressed=0;
- if(enable && !mouseHook){
+// Keep the hook until the matching mouse-up, but cancel a stale click immediately.
+static void reconcileMouse(HWND w,DWORD pid,int visible,int iconic,int restoring){
+ int eligible=!stopping&&closeEnabled&&trayReady&&w&&pid;
+ // Ignore an old hide notification while ShowWindowAsync is still pending.
+ if(!eligible||(visible&&!iconic)||armed!=w||pid!=armedPid)restoreUntil=0;
+ if(eligible&&restoring&&(!visible||iconic))restoreUntil=GetTickCount64()+350;
+ int want=eligible&&((visible&&!iconic)||GetTickCount64()<restoreUntil);
+ if(pressed&&(!want||pressed!=w||pressedPid!=pid))pressedPid=0;
+ armed=want?w:0;armedPid=want?pid:0;
+ if(pressed)return;
+ if(want&&!mouseHook){
+  if(GetTickCount64()<hookRetry)return;
   mouseHook=SetWindowsHookExW(14,mouse,GetModuleHandleW(0),0);
-  if(!mouseHook)MessageBoxW(host,TXT(Hook),W("Apple Music Tray"),0x30);
- }else if(!enable && mouseHook){
+  if(!mouseHook){
+   int first=!hookRetry;
+   hookRetry=GetTickCount64()+5000;
+   if(first)MessageBoxW(host,TXT(Hook),W("Apple Music Tray"),0x30);
+  }else hookRetry=0;
+ }else if(!want&&mouseHook){
   if(UnhookWindowsHookEx(mouseHook))mouseHook=0;
-  else MessageBoxW(host,TXT(Unhook),W("Apple Music Tray"),0x30);
+#ifdef _WIN32
+  else if(GetLastError()==ERROR_INVALID_HOOK_HANDLE)mouseHook=0;
+#endif
  }
- closeEnabled=mouseHook!=0;
+}
+static void syncMouse(HWND w,int restoring){
+ if(!closeEnabled||stopping||!w||isMini(w))w=0;
+ reconcileMouse(w,w?pidof(w):0,w&&IsWindowVisible(w),w&&IsIconic(w),restoring);
+}
+#ifdef _WIN32
+static HWINEVENTHOOK visibilityEvents,minimizeEvents;
+static void CALLBACK windowEvent(HWINEVENTHOOK hook,DWORD event,HWND w,LONG object,LONG child,DWORD tid,DWORD time){
+ if(!closeEnabled||stopping||!w||object!=OBJID_WINDOW||child!=0)return;
+ if(w!=target&&w!=hidden&&w!=armed){
+  if(event!=EVENT_OBJECT_SHOW&&event!=EVENT_SYSTEM_MINIMIZEEND)return;
+  if(GetAncestor(w,GA_ROOT)!=w||GetWindow(w,GW_OWNER))return;
+  // Only inspect a new candidate if the tracked main window isn't already active.
+  if(armed&&IsWindowVisible(armed)&&!IsIconic(armed))return;
+  if(!apple(w)||isMini(w))return;
+  target=w;targetPid=pidof(w);
+ }
+ if(event==EVENT_OBJECT_DESTROY||event==EVENT_OBJECT_HIDE||event==EVENT_SYSTEM_MINIMIZESTART){
+  if(w==pressed)pressedPid=0;
+ }
+ requestSync();
+}
+static void watchWindows(int on){
+ if(!on){
+  if(visibilityEvents)UnhookWinEvent(visibilityEvents);
+  if(minimizeEvents)UnhookWinEvent(minimizeEvents);
+  visibilityEvents=minimizeEvents=NULL;
+  return;
+ }
+ DWORD flags=WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS;
+ if(!visibilityEvents)visibilityEvents=SetWinEventHook(EVENT_OBJECT_DESTROY,EVENT_OBJECT_HIDE,NULL,windowEvent,0,0,flags);
+ if(!minimizeEvents)minimizeEvents=SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART,EVENT_SYSTEM_MINIMIZEEND,NULL,windowEvent,0,0,flags);
+}
+#else
+static void watchWindows(int on){(void)on;}
+#endif
+static void setCloseMode(int enable){
+ closeEnabled=enable;hookRetry=0;
+ watchWindows(enable);
+ syncMouse(enable&&host?find():0,0);
 }
 #ifndef CLOSE_PREF_PATH
 #define CLOSE_PREF_PATH W("Software\\AppleMusicTray")
@@ -423,16 +495,27 @@ static void menu(void){
 }
 static LRESULT CALLBACK wnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  (void)wp;
- if(taskbar&&msg==taskbar){miniTabHidden=0;hideHover();addtray();return 0;}
+ if(taskbar&&msg==taskbar){miniTabHidden=0;hideHover();addtray();requestSync();return 0;}
  switch(msg){
  case TRAYMSG: if(lp==0x200)hoverMove();else if(lp==0x203){hideHover();toggle();}else if(lp==0x204){menuSuppress=1;hideHover();}else if(lp==0x205||lp==0x7b){hideHover();menu();}return 0;
 #ifdef _WIN32
  case WM_SETTINGCHANGE:refreshLanguage();return 0;
 #endif
  case 0x8003:DestroyWindow(host);return 0;
- case HIDEMSG:hide((HWND)wp);return 0;
+ case RECHECK_MOUSE:
+  refreshQueued=0;
+  if(closeEnabled)syncMouse(find(),0);
+  else syncMouse(0,0);
+  return 0;
+ case HIDEMSG:
+  if((DWORD)lp==armedPid&&clickable((HWND)wp))hide((HWND)wp);
+  return 0;
  case 0x113:
 #ifdef _WIN32
+ // Recover if the desktop changed and the matching mouse-up was never delivered.
+ if(wp==1&&pressed&&GetTickCount64()-pressAt>1000&&!(GetAsyncKeyState(VK_LBUTTON)&0x8000)){
+  pressed=0;pressedPid=0;requestSync();
+ }
  if(wp==1&&updateThread){pollUpdate();if(!IsWindow(w))return 0;}
 #endif
  if(wp==4){miniTick();return 0;}if(wp==3){fadeTick();return 0;}if(wp==1&&!hoverActive){if(mediaThread&&WaitForSingleObject(mediaThread,0)==0){CloseHandle(mediaThread);mediaThread=0;}if(!mediaThread&&queuedCommand)startHoverRead();}
@@ -441,9 +524,9 @@ static LRESULT CALLBACK wnd(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  if(!IsWindow(closingWindow)||pidof(closingWindow)!=closingPid){closingWindow=0;exitboth();return 0;}
  if(closingTicks&&!--closingTicks){closingWindow=0;MessageBoxW(host,TXT(StillOpen),W("Apple Music Tray"),0x30);}
  return 0;
- }if(launchPending){if(find())launchPending=0;else launchPending--;}if(exitPending&&(!launchPending||find())){exitPending=0;exitboth();return 0;}if(!trayReady){addtray();return 0;}if(cooldown)cooldown--;if(pending)pending--;if(!pending&&hidden&&IsWindow(hidden)&&pidof(hidden)==hiddenPid){if(IsWindowVisible(hidden)){lastStatus=W("Window still visible after hide request.");RemovePropW(hidden,MARK);hidden=0;hiddenPid=0;}else lastStatus=W("Window successfully hidden.");} { HWND a=find();if(a&&!cooldown&&minimizeEnabled&&IsIconic(a)&&IsWindowVisible(a))hide(a); }return 0;
+ }if(launchPending){if(find())launchPending=0;else launchPending--;}if(exitPending&&(!launchPending||find())){exitPending=0;exitboth();return 0;}if(!trayReady){addtray();syncMouse(find(),0);return 0;}if(cooldown)cooldown--;if(pending)pending--;if(!pending&&hidden&&IsWindow(hidden)&&pidof(hidden)==hiddenPid){if(IsWindowVisible(hidden)){lastStatus=W("Window still visible after hide request.");RemovePropW(hidden,MARK);hidden=0;hiddenPid=0;}else lastStatus=W("Window successfully hidden.");} { HWND a=find();syncMouse(a,0);if(a&&!cooldown&&minimizeEnabled&&IsIconic(a)&&IsWindowVisible(a))hide(a); }return 0;
  case WM_CLOSE_:exitboth();return 0;
- case 2:unmaskMain(0);restoreMiniTop();restoreMiniTab();hideHover();KillTimer(w,3);if(hoverCard)DestroyWindow(hoverCard);if(mediaThread)CloseHandle(mediaThread);KillTimer(w,1);if(hidden)restore();if(mouseHook)UnhookWindowsHookEx(mouseHook);if(trayReady)Shell_NotifyIconW(2,&nid);if(ownedTrayIcon)DestroyIcon(ownedTrayIcon);PostQuitMessage(0);return 0;
+ case 2:stopping=1;watchWindows(0);pressed=0;syncMouse(0,0);unmaskMain(0);restoreMiniTop();restoreMiniTab();hideHover();KillTimer(w,3);if(hoverCard)DestroyWindow(hoverCard);if(mediaThread)CloseHandle(mediaThread);KillTimer(w,1);if(hidden)restore();if(mouseHook)UnhookWindowsHookEx(mouseHook);if(trayReady)Shell_NotifyIconW(2,&nid);if(ownedTrayIcon)DestroyIcon(ownedTrayIcon);PostQuitMessage(0);return 0;
  }
  return DefWindowProcW(w,msg,wp,lp);
 }

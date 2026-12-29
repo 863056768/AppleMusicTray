@@ -40,7 +40,7 @@ Apple Music Tray 是适用于 Windows 11 的 Apple Music 托盘助手。默认�
 
 **点击 × 后 Apple Music 退出**
 
-先确认菜单已勾选对应选项。开启后助手使用 Windows 低级鼠标钩子，在主窗口上判断按下和松开的位置是否均为关闭按钮。自绘标题栏或窗口无响应可能导致识别失败。此时可用最小化或双击托盘图标。该选项不拦截 Alt+F4、任务栏关闭命令或原生迷你播放器的 ×。关闭选项时助手会卸载钩子。
+先确认菜单已勾选对应选项。开启后，仅在主窗口可见且未最小化时使用 Windows 低级鼠标钩子。通过助手恢复窗口时会提前挂载。窗口隐藏或最小化后卸载，菜单仍保留勾选状态。助手会在主窗口上判断按下和松开的位置是否均为关闭按钮。自绘标题栏或窗口无响应可能导致识别失败。此时可用最小化或双击托盘图标。该选项不拦截 Alt+F4、任务栏关闭命令或原生迷你播放器的 ×。关闭选项时助手会卸载钩子。
 
 **更新流程**
 
@@ -54,7 +54,7 @@ Apple Music Tray 是适用于 Windows 11 的 Apple Music 托盘助手。默认�
 
 [Download the standalone Windows x64 EXE](https://github.com/863056768/AppleMusicTray/releases/latest/download/AppleMusicTray-Portable.exe) and run it from a writable folder. Requires the Microsoft Store version of Apple Music on Windows 11. The helper tries to launch Apple Music on startup.
 
-- **Double-click** the tray note to hide or restore the main window. **Right-click** for settings. Both close and minimize send the main window to the tray by default. If you previously turned off **Close button to tray**, your choice is preserved. This optional mouse hook relies on title-bar hit testing and does not intercept Alt+F4.
+- **Double-click** the tray note to hide or restore the main window. **Right-click** for settings. Both close and minimize send the main window to the tray by default. If you previously turned off **Close button to tray**, your choice is preserved. The mouse hook is detached while hidden or minimized and armed before a tray restore. It relies on title-bar hit testing and does not intercept Alt+F4.
 - **Hover** for artwork, progress and playback controls. The rightmost button opens Apple Music’s native MiniPlayer. Disable **Tray player on hover** to keep only the native player. Its always-on-top setting is independent.
 - **Check for updates** downloads the latest EXE into memory and verifies its embedded project signature. Confirm to replace and restart the helper. Startup checks are opt-in. Builds #1 and #2 need one manual replacement.
 - **Exit tray helper only** leaves Apple Music running. Disable **Start with Windows** before moving or deleting the EXE. Preferences remain in HKCU.
