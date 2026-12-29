@@ -348,13 +348,22 @@ static void setCloseMode(int enable){
  }
  closeEnabled=mouseHook!=0;
 }
+#ifndef CLOSE_PREF_PATH
+#define CLOSE_PREF_PATH W("Software\\AppleMusicTray")
+#endif
 static void closePreference(int load){
  HKEY key;DWORD value=closeEnabled,size=4,type=0;
  HKEY user=(HKEY)(U64)0xffffffff80000001ULL;
- LPCWSTR path=W("Software\\AppleMusicTray"),name=W("PortableCloseToTray");
+ LPCWSTR path=CLOSE_PREF_PATH,name=W("PortableCloseToTray");
  if(load){
-  if(RegOpenKeyExW(user,path,0,1,&key))return;
-  if(!RegQueryValueExW(key,name,0,&type,(unsigned char*)&value,&size)&&type==4&&size==4&&value==1)setCloseMode(1);
+  int enabled=1;
+  if(!RegOpenKeyExW(user,path,0,1,&key)){
+   if(!RegQueryValueExW(key,name,0,&type,(unsigned char*)&value,&size)&&type==4&&size==4)
+    enabled=value!=0;
+   RegCloseKey(key);
+  }
+  setCloseMode(enabled);
+  return;
  }else{
   if(RegCreateKeyExW(user,path,0,0,0,2,0,&key,0))return;
   RegSetValueExW(key,name,0,4,(unsigned char*)&value,4);

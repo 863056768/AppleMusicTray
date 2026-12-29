@@ -1,2 +1,2 @@
-单文件自更新。新增云端下载验证和回滚测试，清理上游安装包。
-Single-file updates. Added live download and rollback tests and removed the upstream installer.
+点 ×，音乐继续播放。关闭和最小化默认都收进托盘，保留已明确关闭的设置。
+Click × and keep listening. Close to tray is now on by default. Existing opt-outs are preserved.

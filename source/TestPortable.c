@@ -10,6 +10,7 @@ static BOOL WINAPI drop(HHOOK h){assert(h==(HHOOK)1);removes++;return TRUE;}
 #define SetWindowsHookExW add
 #define UnhookWindowsHookEx drop
 #define MessageBoxW(...) 0
+#define CLOSE_PREF_PATH L"Software\\AppleMusicTray-CI-CloseDefault"
 #include "TrayMain.c"
 int main(void){
  LANGID locales[]={0x0409,0x0804,0x0404,0x0411,0x0412,0x0407,0x040c,0x080a,0x0416};
@@ -26,6 +27,14 @@ int main(void){
  data[n-SIG_SIZE-1]^=1;assert(!verifiedVersion(data,n));data[n-SIG_SIZE-1]^=1;
  assert(!verifiedVersion(data,n-1));free(data);
  assert(!closeEnabled && !mouseHook);
+ closePreference(1);assert(closeEnabled && mouseHook);
+ setCloseMode(0);closePreference(0);
+ closePreference(1);assert(!closeEnabled && !mouseHook);
+ setCloseMode(1);closePreference(0);setCloseMode(0);
+ closePreference(1);assert(closeEnabled && mouseHook);
+ setCloseMode(0);
+ assert(!RegDeleteKeyW(HKEY_CURRENT_USER,CLOSE_PREF_PATH));
+ adds=removes=0;
  setCloseMode(0);assert(!removes);
  setCloseMode(1);setCloseMode(1);assert(closeEnabled && adds==1);
  pressed=(HWND)1;setCloseMode(0);assert(!pressed && !mouseHook && !closeEnabled && removes==1);
